@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Position Size Calculator</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- React & ReactDOM (CDNJS) -->
+    <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.development.js"></script>
+    <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.development.js"></script>
+    
+    <!-- Babel (Standalone) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+    
+    <!-- Inter & JetBrains Mono Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        obsidian: {
+                            950: '#09090b',
+                            900: '#18181b',
+                            800: '#27272a',
+                            700: '#3f3f46',
+                            600: '#52525b',
+                        },
+                        electric: {
+                            400: '#38bdf8',
+                            500: '#0ea5e9',
+                            600: '#0284c7',
+                        }
+                    },
+                    backgroundImage: {
+                        'grid-pattern': "linear-gradient(to right, #27272a 1px, transparent 1px), linear-gradient(to bottom, #27272a 1px, transparent 1px)",
+                    },
+                    animation: {
+                        'fade-in-up': 'fadeInUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+                        'pop': 'pop 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards',
+                        'shimmer': 'shimmer 2s linear infinite',
+                    },
+                    keyframes: {
+                        fadeInUp: {
+                            '0%': { opacity: '0', transform: 'translateY(20px)' },
+                            '100%': { opacity: '1', transform: 'translateY(0)' },
+                        },
+                        pop: {
+                            '0%': { opacity: '0.5', transform: 'scale(0.95)' },
+                            '100%': { opacity: '1', transform: 'scale(1)' },
+                        },
+                        shimmer: {
+                            '0%': { backgroundPosition: '-200% 0' },
+                            '100%': { backgroundPosition: '200% 0' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body { 
+            background-color: #09090b; 
+            color: #e4e4e7;
+        }
+        
+        /* Smooth scrolling */
+        html { scroll-behavior: smooth; }
+
+        .bg-grid {
+            background-size: 40px 40px;
+            mask-image: linear-gradient(to bottom, transparent, 5%, white, 95%, transparent);
+            -webkit-mask-image: linear-gradient(to bottom, transparent, 5%, white, 95%, transparent);
+        }
+        
+        /* Remove Arrows/Spinners from Number Input */
+        input[type=number]::-webkit-inner-spin-button, 
+        input[type=number]::-webkit-outer-spin-button { 
+            -webkit-appearance: none; 
+            margin: 0; 
+        }
+        input[type=number] {
+            -moz-appearance: textfield;
+        }
+
+        /* Loading Spinner */
+        .spinner {
+            border: 2px solid rgba(255, 255, 255, 0.1);
+            border-radius: 50%;
+            border-top: 2px solid #38bdf8;
+            width: 16px;
+            height: 16px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* Animation Delays */
+        .delay-100 { animation-delay: 100ms; }
+        .delay-200 { animation-delay: 200ms; }
+        .delay-300 { animation-delay: 300ms; }
+        
+        /* Card Hover Effect */
+        .card-hover {
+            transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.3s ease;
+        }
+        .card-hover:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 20px 40px -10px rgba(14, 165, 233, 0.15);
+        }
+    </style>
+</head>
+<body class="min-h-screen relative overflow-x-hidden selection:bg-electric-500/30">
+    <!-- Background Grid -->
+    <div class="fixed inset-0 bg-grid-pattern bg-grid opacity-[0.04] pointer-events-none"></div>
+    <div class="fixed inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-obsidian-900 via-obsidian-950 to-black pointer-events-none"></div>
+
+    <div id="root" class="relative z-10"></div>
+
+    <script type="text/babel">
+        // --- 1. Data Constants ---
+        const CATEGORIES = {
+            FOREX: 'Forex',
+            INDICES: 'Indices',
+            COMMODITIES: 'Commodities',
+            CRYPTO: 'Crypto',
+        };
+
+        const INSTRUMENTS = {
+            [CATEGORIES.FOREX]: [
+                { symbol: 'AUDCAD', contractSize: 100000, leverage: 100 },
+                { symbol: 'AUDCHF', contractSize: 100000, leverage: 100 },
+                { symbol: 'AUDJPY', contractSize: 100000, leverage: 100 },
+                { symbol: 'AUDNZD', contractSize: 100000, leverage: 100 },
+                { symbol: 'AUDSGD', contractSize: 100000, leverage: 100 },
+                { symbol: 'AUDUSD', contractSize: 100000, leverage: 100 },
+                { symbol: 'CADCHF', contractSize: 100000, leverage: 100 },
+                { symbol: 'CADJPY', contractSize: 100000, leverage: 100 },
+                { symbol: 'CHFJPY', contractSize: 100000, leverage: 100 },
+                { symbol: 'EURAUD', contractSize: 100000, leverage: 100 },
+                { symbol: 'EURCAD', contractSize: 100000, leverage: 100 },
+                { symbol: 'EURCHF', contractSize: 100000, leverage: 100 },
+                { symbol: 'EURGBP', contractSize: 100000, leverage: 100 },
+                { symbol: 'EURHKD', contractSize: 100000, leverage: 100 },
+                { symbol: 'EURHUF', contractSize: 100000, leverage: 100 },
+                { symbol: 'EURJPY', contractSize: 100000, leverage: 100 },
+                { symbol: 'EURNOK', contractSize: 100000, leverage: 100 },
+                { symbol: 'EURNZD', contractSize: 100000, leverage: 100 },
+                { symbol: 'EURSGD', contractSize: 100000, leverage: 100 },
+                { symbol: 'EURUSD', contractSize: 100000, leverage: 100 },
+                { symbol: 'GBPAUD', contractSize: 100000, leverage: 100 },
+                { symbol: 'GBPCAD', contractSize: 100000, leverage: 100 },
+                { symbol: 'GBPCHF', contractSize: 100000, leverage: 100 },
+                { symbol: 'GBPJPY', contractSize: 100000, leverage: 100 },
+                { symbol: 'GBPNZD', contractSize: 100000, leverage: 100 },
+                { symbol: 'GBPSGD', contractSize: 100000, leverage: 100 },
+                { symbol: 'GBPUSD', contractSize: 100000, leverage: 100 },
+                { symbol: 'MXNJPY', contractSize: 100000, leverage: 100 },
+                { symbol: 'NOKJPY', contractSize: 100000, leverage: 100 },
+                { symbol: 'NZDCAD', contractSize: 100000, leverage: 100 },
+                { symbol: 'NZDCHF', contractSize: 100000, leverage: 100 },
+                { symbol: 'NZDJPY', contractSize: 100000, leverage: 100 },
+                { symbol: 'NZDSGD', contractSize: 100000, leverage: 100 },
+                { symbol: 'NZDUSD', contractSize: 100000, leverage: 100 },
+                { symbol: 'SGDJPY', contractSize: 100000, leverage: 100 },
+                { symbol: 'USDCAD', contractSize: 100000, leverage: 100 },
+                { symbol: 'USDCHF', contractSize: 100000, leverage: 100 },
+                { symbol: 'USDCNH', contractSize: 100000, leverage: 100 },
+                { symbol: 'USDDKK', contractSize: 100000, leverage: 100 },
+                { symbol: 'USDHKD', contractSize: 100000, leverage: 100 },
+                { symbol: 'USDHUF', contractSize: 100000, leverage: 100 },
+                { symbol: 'USDJPY', contractSize: 100000, leverage: 100 },
+                { symbol: 'USDMXN', contractSize: 100000, leverage: 100 },
+                { symbol: 'USDNOK', contractSize: 100000, leverage: 100 },
+                { symbol: 'USDSGD', contractSize: 100000, leverage: 100 },
+                { symbol: 'USDZAR', contractSize: 100000, leverage: 100 },
+                { symbol: 'ZARJPY', contractSize: 100000, leverage: 100 },
+            ],
+            [CATEGORIES.INDICES]: [
+                { symbol: 'AUS200', contractSize: 10, leverage: 15 },
+                { symbol: 'EUSTX50', contractSize: 10, leverage: 15 },
+                { symbol: 'FRA40', contractSize: 10, leverage: 15 },
+                { symbol: 'GER30', contractSize: 10, leverage: 15 },
+                { symbol: 'HK50', contractSize: 10, leverage: 15 },
+                { symbol: 'JP225', contractSize: 10, leverage: 15 },
+                { symbol: 'NDX100', contractSize: 10, leverage: 15 },
+                { symbol: 'NTH25', contractSize: 10, leverage: 15 },
+                { symbol: 'SPX500', contractSize: 10, leverage: 15 },
+                { symbol: 'SWI20', contractSize: 10, leverage: 15 },
+                { symbol: 'UK100', contractSize: 10, leverage: 15 },
+                { symbol: 'US2000', contractSize: 10, leverage: 15 },
+                { symbol: 'US30', contractSize: 10, leverage: 15 },
+            ],
+            [CATEGORIES.COMMODITIES]: [
+                { symbol: 'UKOUSD', contractSize: 100, leverage: 15 },
+                { symbol: 'USOUSD', contractSize: 100, leverage: 15 },
+                { symbol: 'XAGUSD', contractSize: 5000, leverage: 15 }, 
+                { symbol: 'XAUUSD', contractSize: 100, leverage: 15 },
+                { symbol: 'XPTUSD', contractSize: 100, leverage: 15 },
+            ],
+            [CATEGORIES.CRYPTO]: [
+                { symbol: 'ADAUSD', contractSize: 100, leverage: 1 },
+                { symbol: 'BTCUSD', contractSize: 1, leverage: 1 },
+                { symbol: 'DOGUSD', contractSize: 1000, leverage: 1 },
+                { symbol: 'ETHUSD', contractSize: 1, leverage: 1 },
+                { symbol: 'LNKUSD', contractSize: 100, leverage: 1 },
+                { symbol: 'LTCUSD', contractSize: 1, leverage: 1 },
+                { symbol: 'XLMUSD', contractSize: 100, leverage: 1 },
+                { symbol: 'XMRUSD', contractSize: 1, leverage: 1 },
+                { symbol: 'XRPUSD', contractSize: 100, leverage: 1 },
+            ],
+        };
+
+        const API_BASE = "/api";
+
+        const { useState, useEffect, useCallback } = React;
+
+        // --- 2. Icons Components ---
+        const Activity = ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>;
+        const TrendingUp = ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>;
+        const Calculator = ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><line x1="16" x2="16" y1="14" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg>;
+        const RefreshCw = ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M3 21v-5h5"/></svg>;
+        const ChevronDown = ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="m6 9 6 6 6-6"/></svg>;
+        const AlertCircle = ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>;
+
+        // --- 3. UI Components ---
+        
+        const InputField = ({ label, value, onChange, placeholder, type = "number", prefix, suffix, disabled = false, badge, onRefresh, isLoading }) => (
+            <div className="input-group flex flex-col space-y-2 w-full">
+                <div className="flex justify-between items-center px-0.5">
+                    <label className="text-[11px] font-bold text-gray-400 uppercase tracking-widest transition-colors duration-200">{label}</label>
+                    <div className="flex items-center gap-2">
+                         {onRefresh && (
+                            <button 
+                                onClick={onRefresh} 
+                                className={`text-gray-500 hover:text-electric-400 transition-all p-1 rounded-md hover:bg-obsidian-800 ${isLoading ? 'animate-spin text-electric-400' : ''}`}
+                                title="Refresh Price"
+                                disabled={isLoading}
+                            >
+                                <RefreshCw className="w-3.5 h-3.5" />
+                            </button>
+                        )}
+                        {badge && (
+                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border tracking-wide transition-all ${
+                                badge === 'Live Execution' 
+                                ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' 
+                                : 'bg-obsidian-800 text-gray-400 border-obsidian-700'
+                            }`}>
+                                {badge}
+                            </span>
+                        )}
+                    </div>
+                </div>
+                <div className={`relative flex items-center bg-obsidian-800 border border-obsidian-700 rounded-lg overflow-hidden transition-all duration-300 group focus-within:border-electric-500 focus-within:ring-1 focus-within:ring-electric-500/30 focus-within:scale-[1.01] ${disabled ? 'opacity-50 cursor-not-allowed bg-obsidian-900' : 'hover:border-obsidian-600'}`}>
+                    {prefix && (
+                        <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-500 font-mono text-sm select-none">
+                            {prefix}
+                        </div>
+                    )}
+                    <input
+                        type={type}
+                        value={value}
+                        onChange={(e) => onChange(e.target.value)} 
+                        placeholder={placeholder}
+                        disabled={disabled}
+                        className={`w-full bg-transparent border-none text-gray-100 text-sm font-mono font-medium py-3.5 px-3 focus:ring-0 placeholder-gray-600 outline-none transition-colors ${disabled ? 'cursor-not-allowed text-gray-500' : ''}`}
+                        style={{
+                            paddingLeft: prefix ? `${prefix.length * 0.6 + 1.2}rem` : '0.75rem',
+                            paddingRight: suffix ? `${suffix.length * 0.6 + 1.2}rem` : '0.75rem'
+                        }}
+                    />
+                    {suffix && (
+                        <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-gray-500 font-mono text-xs select-none font-bold">
+                            {suffix}
+                        </div>
+                    )}
+                </div>
+            </div>
+        );
+
+        const SelectField = ({ label, value, onChange, options, displayFn }) => (
+            <div className="flex flex-col space-y-2 w-full">
+                <label className="text-[11px] font-bold text-gray-400 uppercase tracking-widest px-0.5">{label}</label>
+                <div className="relative group">
+                    <select 
+                        value={value}
+                        onChange={(e) => onChange(e.target.value)}
+                        className="w-full appearance-none bg-obsidian-800 border border-obsidian-700 text-gray-200 text-sm font-medium rounded-lg py-3.5 pl-4 pr-10 focus:outline-none focus:border-electric-500 focus:ring-1 focus:ring-electric-500/30 cursor-pointer hover:border-obsidian-600 transition-all duration-300 focus:scale-[1.01]"
+                    >
+                        {options.map(opt => (
+                            <option key={displayFn ? displayFn(opt).value : opt} value={displayFn ? displayFn(opt).value : opt} className="bg-obsidian-900">
+                                {displayFn ? displayFn(opt).label : opt}
+                            </option>
+                        ))}
+                    </select>
+                    <div className="absolute inset-y-0 right-0 flex items-center px-3 pointer-events-none text-gray-500 group-hover:text-gray-300 transition-colors">
+                        <ChevronDown className="w-4 h-4" />
+                    </div>
+                </div>
+            </div>
+        );
+
+        const ToggleGroup = ({ options, value, onChange }) => {
+            const selectedIndex = options.findIndex(o => o.value === value);
+            // Fallback to index 0 if not found
+            const index = selectedIndex >= 0 ? selectedIndex : 0;
+            const activeOpt = options[index];
+
+            return (
+                <div className="relative flex bg-obsidian-900 p-1 rounded-lg border border-obsidian-800 shadow-inner isolate overflow-hidden">
+                    {/* Sliding Background */}
+                    <div 
+                        className="absolute top-1 bottom-1 rounded-md shadow-sm border transition-all duration-500 cubic-bezier(0.34, 1.56, 0.64, 1)"
+                        style={{
+                            width: `calc((100% - 0.5rem) / ${options.length})`,
+                            left: '0.25rem',
+                            transform: `translateX(${index * 100}%)`,
+                            backgroundColor: activeOpt.bgColor,
+                            borderColor: activeOpt.borderColor,
+                        }}
+                    ></div>
+
+                    {options.map((opt) => (
+                        <button
+                            key={opt.value}
+                            onClick={() => onChange(opt.value)}
+                            className={`flex-1 py-1.5 px-3 rounded-md text-[11px] font-bold uppercase tracking-wider relative z-10 transition-colors duration-300 ${
+                                value === opt.value ? '' : 'text-gray-500 hover:text-gray-300'
+                            }`}
+                            style={value === opt.value ? { color: opt.textColor } : {}}
+                        >
+                            {opt.label}
+                        </button>
+                    ))}
+                </div>
+            );
+        };
+
+        // --- 4. Main Component ---
+        const PositionSizeCalculator = () => {
+            const [category, setCategory] = useState(CATEGORIES.FOREX);
+            const [selectedInstrument, setSelectedInstrument] = useState(INSTRUMENTS[CATEGORIES.FOREX][0]);
+            
+            // Loading States
+            const [isLoadingPrice, setIsLoadingPrice] = useState(false);
+
+            // Trade Settings
+            const [orderType, setOrderType] = useState('Market'); 
+            const [direction, setDirection] = useState('Long'); 
+            
+            // Numeric States
+            const [entryPrice, setEntryPrice] = useState('');
+            const [stopLoss, setStopLoss] = useState('');
+            const [slPercent, setSlPercent] = useState(''); 
+            const [target, setTarget] = useState('');
+            const [riskReward, setRiskReward] = useState(''); 
+            const [riskAmount, setRiskAmount] = useState(100);
+            
+            const [results, setResults] = useState(null);
+
+            // --- API Logic ---
+            const fetchCurrentPrice = useCallback(async () => {
+                if (!selectedInstrument) return;
+                setIsLoadingPrice(true);
+                try {
+                    const res = await fetch(`${API_BASE}/price/${selectedInstrument.symbol}`);
+                    if(res.ok) {
+                        const data = await res.json();
+                        const price = direction === 'Long' ? data.ask : data.bid;
+                        setEntryPrice(price.toString());
+                    }
+                } catch (e) {
+                    // Silent fail
+                } finally {
+                    setIsLoadingPrice(false);
+                }
+            }, [selectedInstrument, direction]);
+
+            useEffect(() => {
+                if (orderType === 'Market' && selectedInstrument) {
+                    fetchCurrentPrice();
+                }
+            }, [orderType, selectedInstrument, direction, fetchCurrentPrice]);
+
+            // --- Handlers ---
+            const handleCategoryChange = (newCat) => {
+                setCategory(newCat);
+                if (INSTRUMENTS[newCat] && INSTRUMENTS[newCat].length > 0) {
+                    setSelectedInstrument(INSTRUMENTS[newCat][0]);
+                }
+            };
+
+            const getPrecision = (priceStr) => {
+                if(!priceStr) return 2;
+                const match = priceStr.toString().split('.')[1];
+                return match ? match.length : 2;
+            };
+
+            const handleDirectionChange = (newDir) => {
+                setDirection(newDir);
+                const entry = parseFloat(entryPrice);
+                const pct = parseFloat(slPercent);
+                if (!isNaN(entry) && !isNaN(pct)) {
+                    const modifier = newDir === 'Long' ? -1 : 1;
+                    const newSlPrice = entry * (1 + (modifier * pct / 100));
+                    setStopLoss(newSlPrice.toFixed(getPrecision(entryPrice)));
+                }
+            };
+
+            const handleSlPriceChange = (val) => {
+                setStopLoss(val);
+                const p = parseFloat(val);
+                const e = parseFloat(entryPrice);
+                const t = parseFloat(target);
+                
+                if (!isNaN(p) && !isNaN(e) && e !== 0) {
+                    const pct = (Math.abs(e - p) / e) * 100;
+                    setSlPercent(pct.toFixed(2));
+                    if (p < e && direction === 'Short') setDirection('Long');
+                    if (p > e && direction === 'Long') setDirection('Short');
+                    if (!isNaN(t) && e !== p) {
+                         const distSL = Math.abs(e - p);
+                         const distTP = Math.abs(e - t);
+                         const newRR = distTP / distSL;
+                         setRiskReward(newRR.toFixed(2));
+                    }
+                } else {
+                    setSlPercent('');
+                }
+            };
+
+            const handleSlPercentChange = (val) => {
+                setSlPercent(val);
+                const pct = parseFloat(val);
+                const e = parseFloat(entryPrice);
+                const t = parseFloat(target);
+                
+                if (!isNaN(pct) && !isNaN(e)) {
+                    const modifier = direction === 'Long' ? -1 : 1;
+                    const newSlPrice = e * (1 + (modifier * pct / 100));
+                    setStopLoss(newSlPrice.toFixed(getPrecision(entryPrice)));
+                    if (!isNaN(t)) {
+                        const distSL = Math.abs(e - newSlPrice);
+                        const distTP = Math.abs(e - t);
+                        const newRR = distTP / distSL;
+                        setRiskReward(newRR.toFixed(2));
+                    }
+                }
+            };
+
+            const handleTargetChange = (val) => {
+                setTarget(val);
+                const entry = parseFloat(entryPrice);
+                const sl = parseFloat(stopLoss);
+                const tp = parseFloat(val);
+                if (!isNaN(entry) && !isNaN(sl) && !isNaN(tp) && entry !== sl) {
+                    const distSL = Math.abs(entry - sl);
+                    const distTP = Math.abs(entry - tp);
+                    const newRR = distTP / distSL;
+                    setRiskReward(newRR.toFixed(2));
+                }
+            };
+
+            const handleRRChange = (val) => {
+                setRiskReward(val);
+                const rr = parseFloat(val);
+                const entry = parseFloat(entryPrice);
+                const sl = parseFloat(stopLoss);
+                if (!isNaN(rr) && !isNaN(entry) && !isNaN(sl) && entry !== sl) {
+                    const dist = Math.abs(entry - sl);
+                    const profitDist = dist * rr;
+                    const isLong = entry > sl; 
+                    const newTarget = isLong ? entry + profitDist : entry - profitDist;
+                    
+                    const decimalMatch = entryPrice.toString().split('.')[1];
+                    const precision = decimalMatch ? decimalMatch.length : 2;
+                    setTarget(newTarget.toFixed(precision));
+                }
+            };
+
+            // Calculation
+            useEffect(() => {
+                const entry = parseFloat(entryPrice);
+                const sl = parseFloat(stopLoss);
+                const tp = parseFloat(target);
+                const risk = parseFloat(riskAmount);
+
+                if (!selectedInstrument) return;
+                if (isNaN(entry) || isNaN(sl) || isNaN(risk) || entry === sl) {
+                    setResults(null);
+                    return;
+                }
+
+                const isLongMath = entry > sl;
+                const directionLabel = isLongMath ? 'Buy' : 'Sell';
+                let finalDirection = orderType === 'Market' ? `${directionLabel} Market` : `${directionLabel} Limit`;
+
+                const slDistance = Math.abs(entry - sl);
+                const rawLotSize = risk / (selectedInstrument.contractSize * slDistance);
+                let lotSize = rawLotSize;
+                const marginRequired = (entry * selectedInstrument.contractSize * rawLotSize) / selectedInstrument.leverage;
+
+                let rrRatio = 0;
+                let tpDistance = 0;
+                if (!isNaN(tp)) {
+                    tpDistance = Math.abs(entry - tp);
+                    if(slDistance > 0) rrRatio = tpDistance / slDistance;
+                }
+
+                const potentialProfit = rrRatio * risk;
+
+                setResults({
+                    lotSize: lotSize,
+                    direction: finalDirection,
+                    isLong: isLongMath,
+                    margin: marginRequired,
+                    rr: rrRatio,
+                    potentialProfit,
+                    slDistance,
+                    contractSize: selectedInstrument.contractSize,
+                    leverage: selectedInstrument.leverage,
+                    entryPrice: entry,
+                    stopLoss: sl,
+                    targetPrice: tp
+                });
+            }, [category, selectedInstrument, entryPrice, stopLoss, target, riskAmount, orderType, direction]);
+
+            return (
+                <div className="min-h-screen p-4 md:p-10 flex justify-center items-center opacity-0 animate-fade-in-up">
+                    <div className="max-w-7xl w-full grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10">
+                        
+                        {/* Header */}
+                        <div className="lg:col-span-12 flex justify-between items-end mb-2 animate-enter">
+                             <div>
+                                <h1 className="text-3xl font-bold text-white tracking-tight flex items-center gap-3">
+                                    <Activity className="w-8 h-8 text-electric-500" />
+                                    Position <span className="text-gray-500">Calculator</span>
+                                </h1>
+                             </div>
+                        </div>
+
+                        {/* --- Left Column: Unified Configuration --- */}
+                        <div className="lg:col-span-7 space-y-6 animate-enter delay-100">
+                            
+                            <div className="bg-obsidian-900/80 backdrop-blur-md border border-obsidian-800 rounded-3xl p-6 md:p-8 shadow-2xl card-hover">
+                                
+                                {/* Section 1: Instrument & Context */}
+                                <div className="space-y-6 mb-8">
+                                    <div className="flex items-center gap-2 mb-2">
+                                        <span className="h-1.5 w-1.5 rounded-full bg-electric-500 shadow-[0_0_8px_rgba(14,165,233,0.6)]"></span>
+                                        <h2 className="text-xs font-bold text-gray-400 uppercase tracking-widest">Market Context</h2>
+                                    </div>
+                                    
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                         <SelectField 
+                                            label="Asset Class" 
+                                            value={category} 
+                                            onChange={handleCategoryChange} 
+                                            options={Object.values(CATEGORIES)} 
+                                        />
+                                        <SelectField 
+                                            label="Symbol" 
+                                            value={selectedInstrument.symbol} 
+                                            onChange={(val) => {
+                                                const inst = INSTRUMENTS[category].find(i => i.symbol === val);
+                                                if (inst) setSelectedInstrument(inst);
+                                            }} 
+                                            options={INSTRUMENTS[category]}
+                                            displayFn={(inst) => ({value: inst.symbol, label: inst.symbol})}
+                                        />
+                                    </div>
+
+                                    {/* Toggles Row */}
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                                         <ToggleGroup 
+                                            value={direction}
+                                            onChange={handleDirectionChange}
+                                            options={[
+                                                { label: 'Long', value: 'Long', color: 'emerald', textColor: '#34d399', bgColor: 'rgba(16, 185, 129, 0.1)', borderColor: 'rgba(16, 185, 129, 0.2)' },
+                                                { label: 'Short', value: 'Short', color: 'rose', textColor: '#fb7185', bgColor: 'rgba(244, 63, 94, 0.1)', borderColor: 'rgba(244, 63, 94, 0.2)' }
+                                            ]}
+                                        />
+                                        <ToggleGroup 
+                                            value={orderType}
+                                            onChange={setOrderType}
+                                            options={[
+                                                { label: 'Market', value: 'Market', color: 'electric', textColor: '#38bdf8', bgColor: 'rgba(14, 165, 233, 0.1)', borderColor: 'rgba(14, 165, 233, 0.2)' },
+                                                { label: 'Limit', value: 'Limit', color: 'electric', textColor: '#38bdf8', bgColor: 'rgba(14, 165, 233, 0.1)', borderColor: 'rgba(14, 165, 233, 0.2)' }
+                                            ]}
+                                        />
+                                    </div>
+                                </div>
+
+                                {/* Divider */}
+                                <div className="h-px bg-obsidian-800 w-full mb-8"></div>
+
+                                {/* Section 2: Numbers */}
+                                <div className="space-y-6">
+                                    <div className="flex items-center gap-2 mb-2">
+                                        <span className="h-1.5 w-1.5 rounded-full bg-electric-500 shadow-[0_0_8px_rgba(14,165,233,0.6)]"></span>
+                                        <h2 className="text-xs font-bold text-gray-400 uppercase tracking-widest">Risk & Levels</h2>
+                                    </div>
+
+                                    {/* Entry & Risk Row */}
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                         <InputField 
+                                            label="Risk Amount (USD)" 
+                                            value={riskAmount} 
+                                            onChange={setRiskAmount} 
+                                            placeholder="100" 
+                                            prefix="$"
+                                        />
+                                        <InputField 
+                                            label={orderType === 'Market' ? "Current Price" : "Entry Price"}
+                                            value={entryPrice} 
+                                            onChange={(val) => {
+                                                if (orderType !== 'Market') setEntryPrice(val);
+                                            }}
+                                            disabled={orderType === 'Market'}
+                                            placeholder="0.0000" 
+                                            badge={orderType === 'Market' ? 'Live Execution' : 'Pending Order'}
+                                            onRefresh={fetchCurrentPrice}
+                                            isLoading={isLoadingPrice}
+                                        />
+                                    </div>
+
+                                    {/* SL Section - Visual grouping */}
+                                    <div className="p-5 rounded-2xl bg-obsidian-950/50 border border-obsidian-800/50 space-y-4 hover:border-obsidian-700 transition-colors duration-300">
+                                        <div className="flex justify-between items-center px-1">
+                                            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Protective Stop</label>
+                                            <span className="text-[10px] text-gray-600 bg-obsidian-900 border border-obsidian-800 px-2 py-0.5 rounded font-mono">STOP LOSS</span>
+                                        </div>
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                            <InputField 
+                                                label="Stop Price" 
+                                                value={stopLoss} 
+                                                onChange={handleSlPriceChange}
+                                                placeholder="0.0000" 
+                                            />
+                                            <InputField 
+                                                label="Distance %" 
+                                                value={slPercent} 
+                                                onChange={handleSlPercentChange}
+                                                placeholder="1.0" 
+                                                suffix="%"
+                                            />
+                                        </div>
+                                    </div>
+
+                                    {/* TP Section */}
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                         <InputField 
+                                            label="Risk : Reward" 
+                                            value={riskReward} 
+                                            onChange={handleRRChange} 
+                                            placeholder="2.0" 
+                                            prefix="1 :"
+                                        />
+                                         <InputField 
+                                            label="Target Price" 
+                                            value={target} 
+                                            onChange={handleTargetChange} 
+                                            placeholder="0.0000" 
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* --- Right Column: Results --- */}
+                        <div className="lg:col-span-5 animate-enter delay-200">
+                            <div className="sticky top-10">
+                                <div className={`relative overflow-hidden rounded-3xl transition-all duration-500 card-hover ${results ? 'shadow-[0_0_60px_-15px_rgba(14,165,233,0.3)] border border-electric-500/30' : 'border border-obsidian-800'}`}>
+                                    
+                                    {/* Glassmorphism Background for Result Card */}
+                                    <div className="absolute inset-0 bg-obsidian-900/90 backdrop-blur-xl z-0"></div>
+                                    {results && <div className="absolute top-0 right-0 w-60 h-60 bg-electric-500/10 rounded-full blur-[80px] pointer-events-none z-0"></div>}
+                                    
+                                    <div className="relative z-10 p-8">
+                                        <div className="flex items-center gap-3 mb-8 border-b border-obsidian-800 pb-6">
+                                            <div className="p-2.5 bg-emerald-500/10 rounded-xl border border-emerald-500/20">
+                                                <TrendingUp className="w-5 h-5 text-emerald-400" />
+                                            </div>
+                                            <h2 className="text-lg font-bold text-gray-200 tracking-wide">Calculated Position</h2>
+                                        </div>
+
+                                        {results ? (
+                                            <div className="space-y-8 animate-fade-in-up">
+                                                
+                                                {/* Main Result */}
+                                                <div className="text-center py-2 relative">
+                                                    <div className="absolute inset-0 bg-electric-500/5 blur-2xl rounded-full"></div>
+                                                    <p className="text-electric-400 text-xs font-bold uppercase tracking-widest mb-3 relative z-10">Recommended Lot Size</p>
+                                                    <div key={results.lotSize} className="text-6xl font-mono font-bold text-white tracking-tighter drop-shadow-2xl animate-pop relative z-10">
+                                                        {results.lotSize < 0.001 
+                                                            ? results.lotSize.toExponential(2) 
+                                                            : results.lotSize.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+                                                        }
+                                                    </div>
+                                                    <span className="text-xs font-bold text-gray-500 mt-2 block uppercase tracking-wide relative z-10">Standard Lots</span>
+                                                    
+                                                    <div className={`mt-6 inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-bold uppercase tracking-wide border relative z-10 ${results.isLong ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-rose-500/10 text-rose-400 border-rose-500/20'}`}>
+                                                        {results.isLong ? <TrendingUp className="w-3.5 h-3.5" /> : <TrendingUp className="w-3.5 h-3.5 rotate-180" />}
+                                                        {results.direction}
+                                                    </div>
+                                                </div>
+
+                                                {/* Metrics Grid */}
+                                                <div className="grid grid-cols-2 gap-4">
+                                                    <div className="bg-obsidian-950/60 p-4 rounded-xl border border-obsidian-800/50 hover:border-electric-500/30 transition-colors duration-300">
+                                                        <p className="text-gray-500 text-[10px] font-bold uppercase tracking-widest mb-1">Margin Required</p>
+                                                        <p key={results.margin} className="text-lg font-mono font-bold text-gray-200 animate-pop">${results.margin.toLocaleString(undefined, { maximumFractionDigits: 2 })}</p>
+                                                    </div>
+                                                    <div className="bg-obsidian-950/60 p-4 rounded-xl border border-obsidian-800/50 hover:border-electric-500/30 transition-colors duration-300">
+                                                        <p className="text-gray-500 text-[10px] font-bold uppercase tracking-widest mb-1">Risk / Reward</p>
+                                                        <p className="text-lg font-mono font-bold text-gray-200">
+                                                            {results.rr > 0 ? `1 : ${results.rr.toFixed(2)}` : '---'}
+                                                        </p>
+                                                    </div>
+                                                </div>
+
+                                                {/* Trade Levels */}
+                                                <div className="grid grid-cols-3 gap-2 py-4 border-t border-obsidian-800">
+                                                    <div className="text-center">
+                                                        <p className="text-gray-500 text-[10px] font-bold uppercase tracking-widest mb-1">Entry</p>
+                                                        <p className="text-sm font-mono font-bold text-gray-200">{results.entryPrice}</p>
+                                                    </div>
+                                                    <div className="text-center">
+                                                        <p className="text-gray-500 text-[10px] font-bold uppercase tracking-widest mb-1">Stop</p>
+                                                        <p className="text-sm font-mono font-bold text-rose-400">{results.stopLoss}</p>
+                                                    </div>
+                                                    <div className="text-center">
+                                                        <p className="text-gray-500 text-[10px] font-bold uppercase tracking-widest mb-1">Target</p>
+                                                        <p className="text-sm font-mono font-bold text-emerald-400">{!isNaN(results.targetPrice) && results.targetPrice > 0 ? results.targetPrice : '---'}</p>
+                                                    </div>
+                                                </div>
+
+                                                {/* Summary Stats */}
+                                                <div className="space-y-3 pt-4 border-t border-obsidian-800">
+                                                    <div className="flex justify-between items-center text-sm font-medium">
+                                                        <span className="text-gray-500">Risk Amount</span>
+                                                        <span className="text-rose-400 font-mono">-${riskAmount.toLocaleString()}</span>
+                                                    </div>
+                                                    {results.rr > 0 && (
+                                                        <div className="flex justify-between items-center text-sm font-medium">
+                                                            <span className="text-gray-500">Potential Profit</span>
+                                                            <span className="text-emerald-400 font-mono">+${results.potentialProfit.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
+                                                        </div>
+                                                    )}
+                                                    <div className="flex justify-between items-center text-sm font-medium">
+                                                        <span className="text-gray-500">Stop Distance</span>
+                                                        <span className="text-electric-400 font-mono">{results.slDistance.toFixed(5)}</span>
+                                                    </div>
+                                                </div>
+
+                                            </div>
+                                        ) : (
+                                            <div className="text-center py-16 opacity-40 animate-pulse">
+                                                <div className="bg-obsidian-800 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 border border-obsidian-700">
+                                                    <AlertCircle className="w-8 h-8 text-gray-400" />
+                                                </div>
+                                                <p className="text-gray-300 font-medium">Awaiting Input</p>
+                                                <p className="text-gray-500 text-xs mt-2">Enter trade parameters to<br/>calculate position size.</p>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<PositionSizeCalculator />);
+    </script>
+</body>
+</html>
